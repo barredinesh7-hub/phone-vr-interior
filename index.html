@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#111827">
+<title>Phone VR Interior Walkthrough</title>
+<style>
+  html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#111;color:#fff;font-family:system-ui,Arial}
+  #view{position:fixed;inset:0;width:100%;height:100%;display:block}
+  #panel{position:fixed;z-index:5;left:12px;top:12px;right:12px;max-width:520px;background:#111d;padding:12px;border:1px solid #ffffff33;border-radius:12px;backdrop-filter:blur(8px)}
+  #panel h1{font-size:16px;margin:0 0 8px}
+  #panel p{font-size:12px;line-height:1.4;margin:6px 0;color:#ddd}
+  button,label.file{background:#2563eb;color:white;border:0;border-radius:8px;padding:10px 12px;font-size:13px;display:inline-block;margin:3px}
+  button.secondary{background:#374151}
+  input[type=file]{display:none}
+  #controls{position:fixed;z-index:4;bottom:18px;left:50%;transform:translateX(-50%);display:grid;grid-template-columns:58px 58px 58px;grid-template-rows:48px 48px;gap:6px}
+  #controls button{font-size:20px;padding:4px;background:#111c;border:1px solid #ffffff66;touch-action:none}
+  #controls .up{grid-column:2;grid-row:1}
+  #controls .left{grid-column:1;grid-row:2}
+  #controls .down{grid-column:2;grid-row:2}
+  #controls .right{grid-column:3;grid-row:2}
+  #status{font-size:11px;color:#9ae6b4}
+  #hint{position:fixed;z-index:3;bottom:128px;left:12px;right:12px;text-align:center;color:#ddd;font-size:11px;text-shadow:0 1px 3px #000}
+  .hidden{display:none!important}
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="panel">
+  <h1>Phone VR Interior — test room</h1>
+  <p>1) Tap <b>Enable head tracking</b> and allow motion access. 2) Tap <b>Enter VR view</b>. 3) Put the phone in your Cardboard viewer.</p>
+  <button id="motion">Enable head tracking</button>
+  <button id="vr">Enter VR view</button>
+  <label class="file">Load your GLB<input id="file" type="file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json"></label>
+  <button id="reset" class="secondary">Recenter</button>
+  <p id="status">Status: sample room loaded · motion not enabled</p>
+  <p>Movement: use the arrows at the bottom before placing the phone in the headset. Landscape orientation is recommended.</p>
+</div>
+<div id="hint">Use the on-screen arrows to walk. Head movement turns your view.</div>
+<div id="controls">
+  <button class="up" data-move="forward">▲</button>
+  <button class="left" data-move="left">◀</button>
+  <button class="down" data-move="back">▼</button>
+  <button class="right" data-move="right">▶</button>
+</div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.164.1/build/three.module.js';
+import { GLTFLoader } from 'https://cdn.jsdelivr.net/npm/three@0.164.1/examples/jsm/loaders/GLTFLoader.js';
+
+const canvas=document.querySelector('#view');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+renderer.setClearColor(0x9bb8cc);
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x9bb8cc);
+const camera=new THREE.PerspectiveCamera(72,1,0.05,1000);
+const rig=new THREE.Group(); scene.add(rig); rig.add(camera);
+const hemi=new THREE.HemisphereLight(0xffffff,0x6d6255,2.0); scene.add(hemi);
+const sun=new THREE.DirectionalLight(0xffffff,2.0); sun.position.set(4,8,5); scene.add(sun);
+
+function mat(color,roughness=0.85){return new THREE.MeshStandardMaterial({color,roughness});}
+function box(parent,w,h,d,x,y,z,m){const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);parent.add(o);return o;}
+function makeRoom(){
+  const g=new THREE.Group();
+  const floor=mat(0xb7a58c), wall=mat(0xe8e1d6), accent=mat(0xc4d4d0), wood=mat(0x76513a), sofa=mat(0x647c78), dark=mat(0x302d2a);
+  box(g,8,.12,8,0,-.06,0,floor);
+  box(g,8,3,.12,0,1.5,-4,wall);
+  box(g,.12,3,8,-4,1.5,0,wall);
+  box(g,.12,3,8,4,1.5,0,wall);
+  box(g,8,3,.12,0,1.5,4,wall);
+  // accent panel on back wall
+  box(g,3.4,1.7,.08,0,1.45,-3.91,accent);
+  // TV console + screen
+  box(g,2.5,.42,.48,0,.24,-3.55,wood);
+  box(g,1.9,1.05,.08,0,1.55,-3.72,dark);
+  // sofa
+  box(g,2.5,.35,.85,0,.45,1.65,sofa);
+  box(g,2.5,.85,.28,0,.88,2.0,sofa);
+  box(g,.28,.55,.85,-1.1,.72,1.65,sofa);
+  box(g,.28,.55,.85,1.1,.72,1.65,sofa);
+  // coffee table
+  box(g,1.5,.12,.8,0,.42,.25,wood);
+  // rug
+  box(g,3,.025,2.1,0,.015,.65,mat(0xc7b8a7));
+  // side table + lamp
+  box(g,.55,.55,.55,-2,.28,1.55,wood);
+  const lamp=mat(0xf2dfae);
+  box(g,.24,.55,.24,-2,.82,1.55,lamp);
+  // door
+  box(g,1.05,2.2,.08,2.8,1.1,3.91,wood);
+  // window frame and glass
+  box(g,1.7,1.3,.06,-2.2,1.8,-3.91,mat(0x8ab5ca,.25));
+  return g;
+}
+let activeModel=makeRoom();scene.add(activeModel);
+rig.position.set(0,1.62,2.9);
+
+let stereo=false, motionOn=false, baseQ=new THREE.Quaternion(), sensorQ=new THREE.Quaternion();
+let alpha0=null, beta0=null, gamma0=null;
+let yawOffset=0;
+const eyeSep=0.064;
+const leftCam=camera.clone(), rightCam=camera.clone();
+leftCam.position.x=-eyeSep/2;rightCam.position.x=eyeSep/2;
+function setStatus(t){document.querySelector('#status').textContent='Status: '+t;}
+function orientationHandler(e){
+  if(e.alpha==null)return;
+  if(alpha0===null){alpha0=e.alpha;beta0=e.beta||0;gamma0=e.gamma||0;}
+  const alpha=THREE.MathUtils.degToRad(e.alpha-alpha0);
+  const beta=THREE.MathUtils.degToRad((e.beta||0)-beta0);
+  const gamma=THREE.MathUtils.degToRad((e.gamma||0)-gamma0);
+  const orient=THREE.MathUtils.degToRad(screen.orientation?.angle||0);
+  const q=new THREE.Quaternion().setFromEuler(new THREE.Euler(beta,alpha,-gamma,'YXZ'));
+  q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,0,1),-orient));
+  sensorQ.copy(q);
+}
+document.querySelector('#motion').addEventListener('click',async()=>{
+  try{
+    if(typeof DeviceOrientationEvent!=='undefined' && typeof DeviceOrientationEvent.requestPermission==='function'){
+      const p=await DeviceOrientationEvent.requestPermission();if(p!=='granted')throw new Error('Motion permission denied');
+    }
+    window.addEventListener('deviceorientation',orientationHandler,true);
+    motionOn=true;alpha0=null;setStatus('head tracking enabled — move phone to test');
+  }catch(err){setStatus('motion unavailable: '+err.message+'; open this page over HTTPS in Chrome');}
+});
+document.querySelector('#vr').addEventListener('click',async()=>{
+  stereo=!stereo;
+  document.querySelector('#panel').classList.toggle('hidden',stereo);
+  document.querySelector('#controls').classList.toggle('hidden',stereo);
+  document.querySelector('#hint').classList.toggle('hidden',!stereo);
+  if(stereo){try{await screen.orientation?.lock?.('landscape');}catch(e){}}
+  setStatus(stereo?'stereo split-screen active — place phone in viewer':'normal view');
+});
+document.querySelector('#reset').addEventListener('click',()=>{alpha0=null;beta0=null;gamma0=null;setStatus('recentered — move phone once');});
+document.querySelector('#file').addEventListener('change',e=>{
+  const file=e.target.files[0];if(!file)return;
+  const url=URL.createObjectURL(file);
+  new GLTFLoader().load(url,gltf=>{
+    scene.remove(activeModel);activeModel=gltf.scene;scene.add(activeModel);
+    const b=new THREE.Box3().setFromObject(activeModel), size=b.getSize(new THREE.Vector3()), center=b.getCenter(new THREE.Vector3());
+    activeModel.position.sub(center);
+    // Keep model at a sensible scale; assumes exported GLB uses metres.
+    rig.position.set(0,1.62,Math.max(1.5,size.z*0.35));
+    URL.revokeObjectURL(url);setStatus('loaded '+file.name+' · model size '+size.x.toFixed(1)+' × '+size.y.toFixed(1)+' × '+size.z.toFixed(1)+' m');
+  },undefined,err=>{setStatus('could not load GLB: '+err.message);URL.revokeObjectURL(url);});
+});
+
+const move={forward:false,back:false,left:false,right:false};
+document.querySelectorAll('[data-move]').forEach(btn=>{
+ const k=btn.dataset.move;
+ const on=e=>{e.preventDefault();move[k]=true;};
+ const off=e=>{e.preventDefault();move[k]=false;};
+ btn.addEventListener('pointerdown',on);btn.addEventListener('pointerup',off);btn.addEventListener('pointercancel',off);btn.addEventListener('pointerleave',off);
+});
+function updateMove(dt){
+ const speed=1.7*dt, forward=new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion);forward.y=0;forward.normalize();
+ const right=new THREE.Vector3(1,0,0).applyQuaternion(camera.quaternion);right.y=0;right.normalize();
+ if(move.forward)rig.position.addScaledVector(forward,speed);
+ if(move.back)rig.position.addScaledVector(forward,-speed);
+ if(move.left)rig.position.addScaledVector(right,-speed);
+ if(move.right)rig.position.addScaledVector(right,speed);
+ rig.position.x=THREE.MathUtils.clamp(rig.position.x,-3.5,3.5);
+ rig.position.z=THREE.MathUtils.clamp(rig.position.z,-3.5,3.5);
+}
+let last=performance.now();
+function animate(now){
+ requestAnimationFrame(animate);
+ const dt=Math.min((now-last)/1000,.05);last=now;updateMove(dt);
+ if(motionOn){camera.quaternion.copy(sensorQ);}
+ const w=canvas.clientWidth,h=canvas.clientHeight;
+ if(canvas.width!==Math.floor(w*renderer.getPixelRatio())||canvas.height!==Math.floor(h*renderer.getPixelRatio()))renderer.setSize(w,h,false);
+ renderer.setScissorTest(stereo);
+ if(stereo){
+   const half=Math.floor(w/2);
+   leftCam.aspect=half/h;rightCam.aspect=(w-half)/h;
+   leftCam.position.set(-eyeSep/2,0,0);rightCam.position.set(eyeSep/2,0,0);
+   leftCam.quaternion.copy(camera.quaternion);rightCam.quaternion.copy(camera.quaternion);
+   leftCam.updateProjectionMatrix();rightCam.updateProjectionMatrix();
+   renderer.setViewport(0,0,half,h);renderer.setScissor(0,0,half,h);renderer.render(scene,leftCam);
+   renderer.setViewport(half,0,w-half,h);renderer.setScissor(half,0,w-half,h);renderer.render(scene,rightCam);
+ }else{
+   camera.aspect=w/h;camera.updateProjectionMatrix();
+   renderer.setViewport(0,0,w,h);renderer.setScissor(0,0,w,h);renderer.render(scene,camera);
+ }
+ renderer.setScissorTest(false);
+}
+requestAnimationFrame(animate);
+</script>
+</body>
+</html>
